@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PR Description Writer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f0f0f;
+      --surface: #1a1a1a;
+      --border: #2a2a2a;
+      --text: #e8e8e8;
+      --muted: #666;
+      --accent: #7c6af7;
+      --accent-dim: #3d3566;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 16px 80px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 760px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    header {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    textarea, input[type="text"] {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      padding: 12px 14px;
+      outline: none;
+      transition: border-color 0.15s;
+      resize: vertical;
+    }
+
+    textarea:focus, input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+
+    textarea {
+      font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+      font-size: 13px;
+      min-height: 220px;
+    }
+
+    #intent {
+      resize: none;
+      min-height: unset;
+      height: 44px;
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.15s;
+      align-self: flex-start;
+    }
+
+    button:hover { opacity: 0.85; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    #output-section {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    #output-section.visible { display: flex; }
+
+    .output-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .output-header span {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    #copy-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 13px;
+      padding: 6px 14px;
+      border-radius: 6px;
+    }
+
+    #copy-btn:hover { background: var(--surface); opacity: 1; }
+    #copy-btn.copied { border-color: #4caf50; color: #4caf50; }
+
+    #output {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px 22px;
+      min-height: 120px;
+      white-space: pre-wrap;
+      font-size: 14px;
+      line-height: 1.75;
+    }
+
+    /* Markdown-ish rendering */
+    #output .md-h2 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-top: 20px;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    #output .md-h2:first-child { margin-top: 0; }
+
+    #output .md-li::before {
+      content: "•";
+      color: var(--accent);
+      margin-right: 8px;
+    }
+
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: var(--accent);
+      vertical-align: text-bottom;
+      animation: blink 0.9s step-end infinite;
+    }
+
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    .error-msg {
+      color: #f87171;
+      font-size: 14px;
+      padding: 12px 14px;
+      background: #2a1515;
+      border: 1px solid #5a2020;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>PR Description Writer</h1>
+      <p class="subtitle">Paste a diff. Get a description worth reading.</p>
+    </header>
+
+    <div>
+      <label for="intent">What were you trying to do? (optional)</label>
+      <textarea id="intent" placeholder="e.g. Fix the race condition in the auth token refresh flow"></textarea>
+    </div>
+
+    <div>
+      <label for="diff">Git diff</label>
+      <textarea id="diff" placeholder="Paste your diff here — git diff main, git show HEAD, whatever you've got"></textarea>
+    </div>
+
+    <button id="generate-btn" onclick="generate()">Write description</button>
+
+    <div id="output-section">
+      <div class="output-header">
+        <span>Description</span>
+        <button id="copy-btn" onclick="copyOutput()">Copy</button>
+      </div>
+      <div id="output"></div>
+    </div>
+  </div>
+
+  <script>
+    let rawText = "";
+
+    function renderMarkdown(text) {
+      // Split into lines and render basic markdown
+      const lines = text.split("\n");
+      let html = "";
+      for (const line of lines) {
+        if (line.startsWith("## ")) {
+          html += `<span class="md-h2">${escHtml(line.slice(3))}</span>`;
+        } else if (line.match(/^[-*] /)) {
+          html += `<span class="md-li">${escHtml(line.slice(2))}</span>\n`;
+        } else {
+          html += escHtml(line) + "\n";
+        }
+      }
+      return html;
+    }
+
+    function escHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    async function generate() {
+      const diff = document.getElementById("diff").value.trim();
+      const intent = document.getElementById("intent").value.trim();
+
+      if (!diff) {
+        showError("Paste a diff first.");
+        return;
+      }
+
+      const btn = document.getElementById("generate-btn");
+      const outputSection = document.getElementById("output-section");
+      const outputEl = document.getElementById("output");
+
+      btn.disabled = true;
+      btn.textContent = "Writing…";
+      rawText = "";
+      outputSection.classList.add("visible");
+      outputEl.innerHTML = '<span class="cursor"></span>';
+
+      try {
+        const res = await fetch("/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diff, intent }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json();
+          showError(err.error || "Something went wrong.");
+          return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop();
+
+          for (const line of lines) {
+            if (!line.startsWith("data: ")) continue;
+            const data = line.slice(6);
+            if (data === "[DONE]") break;
+            try {
+              const parsed = JSON.parse(data);
+              if (parsed.text) {
+                rawText += parsed.text;
+                outputEl.innerHTML = renderMarkdown(rawText) + '<span class="cursor"></span>';
+              }
+            } catch {}
+          }
+        }
+
+        // Final render without cursor
+        outputEl.innerHTML = renderMarkdown(rawText);
+      } catch (err) {
+        showError("Request failed. Is the server running?");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Write description";
+      }
+    }
+
+    function showError(msg) {
+      const outputSection = document.getElementById("output-section");
+      const outputEl = document.getElementById("output");
+      outputSection.classList.add("visible");
+      outputEl.innerHTML = `<span class="error-msg">${escHtml(msg)}</span>`;
+      document.getElementById("generate-btn").disabled = false;
+      document.getElementById("generate-btn").textContent = "Write description";
+    }
+
+    function copyOutput() {
+      if (!rawText) return;
+      navigator.clipboard.writeText(rawText).then(() => {
+        const btn = document.getElementById("copy-btn");
+        btn.textContent = "Copied";
+        btn.classList.add("copied");
+        setTimeout(() => {
+          btn.textContent = "Copy";
+          btn.classList.remove("copied");
+        }, 2000);
+      });
+    }
+
+    // Allow Cmd/Ctrl+Enter to submit
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") generate();
+    });
+  </script>
+</body>
+</html>
